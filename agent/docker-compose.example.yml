@@ -1,0 +1,15 @@
+# Standalone deployment (Home Assistant Container / Core, or a separate box).
+services:
+  camera-intelligence-agent:
+    build: .
+    restart: unless-stopped
+    environment:
+      CI_CONFIG: /config/camera-intelligence.yaml
+      HA_TOKEN: ${HA_TOKEN}
+      LLM_BASE_URL: ${LLM_BASE_URL}
+      LLM_MODEL: ${LLM_MODEL}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      MQTT_PASSWORD: ${MQTT_PASSWORD}
+    volumes:
+      - ./config:/config:ro   # camera-intelligence.yaml + gallery/
+      - ./data:/data          # state.json

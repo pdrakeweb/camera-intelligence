@@ -4,6 +4,64 @@
 [![License][license-shield]](LICENSE)
 [![hacs][hacsbadge]][hacs]
 
+## v0.7: the vision agent
+
+Camera Intelligence is now a self-contained **vision agent** ([`agent/`](agent/)).
+It pulls camera snapshots, classifies them with any OpenAI-compatible vision
+model (LiteLLM, llama.cpp, vLLM, Ollama, LM Studio, OpenAI and others), and
+publishes entities to Home Assistant through **MQTT discovery**. No custom
+integration is needed. It runs as a Home Assistant add-on (this repository is
+also an add-on repository) or as a Docker container.
+
+What MQTT gives this design:
+
+- **Availability:** the broker's last-will message marks every entity
+  unavailable if the agent dies, and camera-derived entities go unavailable
+  when the cameras or model stop producing results. Stale `home` states are
+  gone.
+- **Restore:** retained messages restore every entity across Home Assistant
+  restarts.
+- **Less to maintain:** no HACS integration to keep compatible with each
+  Home Assistant release.
+
+Setup, configuration, entities and model guidance:
+**[agent/DOCS.md](agent/DOCS.md)**.
+
+### Cutover from the v0.6 integration
+
+The integration below keeps working until you switch. To switch:
+
+1. Install a broker (the Mosquitto add-on on HA OS) and the MQTT integration.
+2. Copy [`agent/examples/household.yaml`](agent/examples/household.yaml), fill
+   in the `TODO`s (vehicle colours, porch camera, model name), and add
+   reference photos under `gallery/`.
+3. Run `camera-intel-agent analyze` against a few cameras and tune until the
+   matches are right.
+4. Remove the Camera Intelligence integration (Settings → Devices &
+   services), then start the agent.
+5. Update dashboards and automations. Entity IDs gain a
+   `camera_intelligence_` prefix, and several sensors become binary sensors:
+
+| v0.6 integration | v0.7 agent |
+|---|---|
+| `sensor.<vehicle>`: home / away / unknown | `sensor.camera_intelligence_<vehicle>`: home / away / unknown |
+| `sensor.all_vehicles` | `sensor.camera_intelligence_all_vehicles` |
+| `sensor.driveway_vehicles`: comma-separated names | `sensor.camera_intelligence_driveway_vehicles`: **count**, names in the `vehicles` attribute |
+| `sensor.unknown_vehicle`: present / none | `binary_sensor.camera_intelligence_unknown_vehicle`: on / off |
+| `sensor.guest`: present / none | `binary_sensor.camera_intelligence_guest`: on / off |
+| `sensor.visitors` | `sensor.camera_intelligence_visitors` (same semantics) |
+| `sensor.package`: delivered / none | `binary_sensor.camera_intelligence_package`: on / off |
+| `binary_sensor.package_porch` / `_driveway` | `binary_sensor.camera_intelligence_package_porch` / `_driveway` |
+| `sensor.<vehicle>_presence_hints`, `sensor.<person>_presence_hints`, `sensor.drivers_home` | same names with the `camera_intelligence_` prefix |
+| (none) | `sensor.camera_intelligence_last_delivery`, `binary_sensor.camera_intelligence_vision`, `sensor.camera_intelligence_last_scan` |
+
+The v0.6 IDs listed here are name-derived. Check Settings → Entities for the
+IDs your install actually has.
+
+---
+
+## v0.6 integration (being replaced)
+
 A Home Assistant custom integration that receives vision-based observations
 from an external camera agent and exposes them as proper entities with state
 restore across restarts.

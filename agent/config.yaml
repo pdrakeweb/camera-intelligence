@@ -1,0 +1,26 @@
+# Home Assistant add-on manifest. (The agent's own configuration file is
+# camera-intelligence.yaml in the add-on config folder; see DOCS.md.)
+name: Camera Intelligence Agent
+version: "0.7.0"
+slug: camera_intelligence_agent
+description: >-
+  Vision-LLM camera agent: vehicle presence, packages, guests and visitors,
+  published to Home Assistant over MQTT. Works with any OpenAI-compatible model.
+url: https://github.com/pdrakeweb/camera-intelligence
+arch:
+  - aarch64
+  - amd64
+startup: application
+boot: auto
+homeassistant_api: true
+services:
+  - mqtt:need
+map:
+  - addon_config:rw
+options:
+  config_file: camera-intelligence.yaml
+  log_level: info
+schema:
+  config_file: str
+  llm_api_key: password?
+  log_level: list(debug|info|warning|error)

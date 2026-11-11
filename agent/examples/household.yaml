@@ -1,0 +1,96 @@
+# Drake household configuration, ported from the v0.6.x integration:
+# vehicles and camera ids from README.md, key trackers / people / phones /
+# driver mapping from custom_components/camera_intelligence/presence_hints.py
+# (verified live Oct 6 2026). Lines marked TODO need real values before use.
+
+homeassistant:
+  # Unset inside the add-on (Supervisor provides it).
+  url: ${HA_URL:-}
+  token: ${HA_TOKEN:-}
+
+llm:
+  # LiteLLM gateway on Prometheus (TODO: confirm host/port and model alias).
+  base_url: ${LLM_BASE_URL:-http://prometheus:4000/v1}
+  api_key: ${LLM_API_KEY:-}
+  model: ${LLM_MODEL}
+  structured_output: auto
+  gallery_mode: contact_sheet
+  max_concurrency: 2
+
+mqtt:
+  host: ${MQTT_HOST:-}
+  username: ${MQTT_USERNAME:-}
+  password: ${MQTT_PASSWORD:-}
+
+cameras:
+  - entity_id: camera.barn_fluent
+    roles: [vehicles]
+  - entity_id: camera.barn_fluent_2
+    roles: [vehicles]
+  - entity_id: camera.driveway_circle_fluent_lens_0
+    roles: [vehicles, guests]
+    driveway: true
+  - entity_id: camera.driveway_fluent_2
+    roles: [vehicles, guests, packages]
+    package_zone: driveway
+    driveway: true
+  - entity_id: camera.front_porch   # TODO: real porch camera entity id
+    roles: [packages]
+    package_zone: porch
+
+vehicles:
+  - id: sportage
+    name: Sportage
+    description: Kia Sportage SUV. TODO colour and distinguishing details.
+    references: [gallery/sportage-1.jpg, gallery/sportage-2.jpg]
+    keys: [device_tracker.sportage_key_1, device_tracker.sportage_key_2]
+    drivers: [{person: peter}, {person: abby, role: secondary}]
+  - id: sorento
+    name: Sorento
+    description: Kia Sorento SUV. TODO colour and distinguishing details.
+    references: [gallery/sorento-1.jpg, gallery/sorento-2.jpg]
+    keys: [device_tracker.sorento_gray_key, device_tracker.sorento_black_key]
+    drivers: [{person: kelly}, {person: sarah, role: secondary}]
+  - id: entourage
+    name: Entourage
+    description: 2007 Hyundai Entourage minivan. TODO colour.
+    references: [gallery/entourage-1.jpg, gallery/entourage-2.jpg]
+    keys: [device_tracker.van_keys]
+    drivers: [{person: abby}]
+  - id: sky
+    name: Sky
+    description: TODO make, model and colour.
+    references: [gallery/sky-1.jpg, gallery/sky-2.jpg]
+    drivers: [{person: peter}]
+  - id: qx80
+    name: QX80
+    description: Infiniti QX80 full-size SUV. TODO colour.
+    references: [gallery/qx80-1.jpg, gallery/qx80-2.jpg]
+    keys: [device_tracker.qx80_key_1, device_tracker.qx80_key_2]
+    drivers: [{person: sarah}]
+  - id: commander
+    name: Commander
+    description: Jeep Commander SUV. TODO colour.
+    references: [gallery/commander-1.jpg, gallery/commander-2.jpg]
+    keys: [device_tracker.jeep_key_1, device_tracker.jeep_key_2]
+    drivers: [{person: julia}]
+
+visitors:
+  - id: nana_and_papa
+    name: Nana and Papa
+    vehicle: silver sedan
+    references: [gallery/nana-and-papa-1.jpg]
+
+hints:
+  enabled: true
+  persons:
+    - {id: peter, name: Peter, person: person.peter, phone: device_tracker.pixel_10_pro_2}
+    - {id: kelly, name: Kelly, person: person.kelly, phone: device_tracker.kelly_s_pixel_8}
+    - {id: abby, name: Abby, person: person.abby, phone: device_tracker.abby_s_pixel_8}
+    # Julia lives away at school except breaks: away base rate replaces the
+    # time-of-day prior; person + phone evidence still flips her to home.
+    - {id: julia, name: Julia, person: person.julia,
+       phone: device_tracker.julia_s_pixel_8_pro, prior_override: 0.20}
+    - {id: sarah, name: Sarah, person: person.sarah, phone: device_tracker.sarah_s_pixel_9}
+
+state_file: /data/state.json

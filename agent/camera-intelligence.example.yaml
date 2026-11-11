@@ -1,0 +1,99 @@
+# Camera Intelligence agent — example configuration.
+#
+# Any string may reference an environment variable: ${NAME} or ${NAME:-default}.
+# Keep secrets (API keys, tokens, passwords) in the environment, not here.
+# Paths to reference images are relative to this file.
+
+homeassistant:
+  # Used for camera snapshots (/api/camera_proxy) and presence-hint inputs.
+  # Leave both unset inside the Home Assistant add-on: the Supervisor provides them.
+  url: http://homeassistant.local:8123
+  token: ${HA_TOKEN}          # long-lived access token of a dedicated non-admin user
+
+llm:
+  # Any OpenAI-compatible endpoint with a vision-capable model:
+  #   LiteLLM      http://<host>:4000/v1
+  #   llama.cpp    http://<host>:8080/v1
+  #   vLLM         http://<host>:8000/v1
+  #   Ollama       http://<host>:11434/v1
+  #   LM Studio    http://<host>:1234/v1
+  #   OpenAI       https://api.openai.com/v1
+  base_url: ${LLM_BASE_URL}
+  api_key: ${LLM_API_KEY:-}
+  model: ${LLM_MODEL}
+  # auto | json_schema | json_object | prompt — "auto" tries the strictest first
+  # and remembers what the server accepts.
+  structured_output: auto
+  # multi_image (best, needs multi-image support) | contact_sheet | text
+  gallery_mode: contact_sheet
+  max_image_px: 1280
+  temperature: 0.0            # set to null for reasoning models that reject it
+  max_tokens: 1024
+  token_param: max_tokens     # max_completion_tokens for OpenAI reasoning models
+  max_concurrency: 2
+  # extra_body: {top_k: 20}   # passed through verbatim to the server
+
+mqtt:
+  # Leave host unset inside the add-on to use the Mosquitto add-on automatically.
+  host: homeassistant.local
+  port: 1883
+  username: camera-agent
+  password: ${MQTT_PASSWORD}
+
+cameras:
+  - entity_id: camera.driveway
+    interval: 60
+    roles: [vehicles, guests]
+    driveway: true
+    notes: The public road runs across the top of the frame; ignore vehicles on it.
+  - entity_id: camera.garage
+    roles: [vehicles]
+  - entity_id: camera.front_door
+    roles: [packages]
+    package_zone: porch
+  # A camera outside Home Assistant:
+  # - id: shed
+  #   snapshot_url: http://192.168.1.50/snapshot.jpg
+  #   snapshot_headers: {Authorization: "Basic ${SHED_CAM_AUTH}"}
+  #   roles: [vehicles]
+
+vehicles:
+  - id: outback
+    name: Outback
+    description: Dark green Subaru Outback wagon, roof rails, black wheels.
+    references: [gallery/outback-1.jpg, gallery/outback-2.jpg]
+
+visitors:
+  - id: grandparents
+    name: Grandparents
+    vehicle: silver Toyota Camry sedan
+    references: [gallery/grandparents-camry.jpg]
+
+presence:
+  away_after: 1800            # seconds unseen before a vehicle is "away"
+  min_scans_for_away: 3       # vehicle-camera scans required meanwhile
+  min_confidence: 0.6         # weaker gallery matches count as unknown
+
+guest:
+  min_streak: 3               # consecutive scans with an unknown vehicle
+  clear_after_misses: 2
+
+visitor_policy:
+  window: 1800
+
+packages:
+  truck_window: 900
+
+change_filter:
+  enabled: true               # skip the LLM when a frame barely changed ...
+  threshold: 0.02
+  max_skip: 600               # ... but re-analyse at least this often
+
+health:
+  stale_after: 600            # entities go unavailable when no camera result is newer
+
+hints:
+  enabled: false
+
+state_file: /data/state.json
+log_level: info

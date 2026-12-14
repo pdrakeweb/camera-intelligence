@@ -19,7 +19,9 @@ from homeassistant.helpers.event import (
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import (
+    CONF_DRIVERS,
     CONF_VEHICLES,
+    DEFAULT_DRIVERS,
     DOMAIN,
     PACKAGE_NONE,
     PRESENCE_PRESENT,
@@ -27,7 +29,7 @@ from .const import (
     STATUS_UNKNOWN,
 )
 from .presence_hints import (
-    DRIVER_IDS,
+    PERSON_IDS,
     DRIVER_VEHICLES,
     KEY_TRACKERS,
     PERSONS,
@@ -51,12 +53,13 @@ def _build_entities(store: dict) -> list[SensorEntity]:
     entities: list[CameraIntelligenceSensor] = [
         VehiclePresenceSensor(vehicle) for vehicle in store.get(CONF_VEHICLES, [])
     ]
+    driver_ids = store.get(CONF_DRIVERS, DEFAULT_DRIVERS)
     entities.extend(
-        VehiclePresenceHintsSensor(vehicle)
+        VehiclePresenceHintsSensor(vehicle, driver_ids)
         for vehicle in store.get(CONF_VEHICLES, [])
     )
-    entities.extend(PersonPresenceHintsSensor(person_id) for person_id in DRIVER_IDS)
-    entities.append(DriversHomeSensor())
+    entities.extend(PersonPresenceHintsSensor(person_id) for person_id in PERSON_IDS)
+    entities.append(DriversHomeSensor(driver_ids))
     entities.append(AllVehiclesSensor())
     entities.append(DrivewayVehiclesSensor())
     entities.append(UnknownVehicleSensor())
@@ -137,8 +140,9 @@ class VehiclePresenceHintsSensor(SensorEntity):
 
     _attr_should_poll = False
 
-    def __init__(self, vehicle: str) -> None:
+    def __init__(self, vehicle: str, driver_ids: list[str]) -> None:
         self._vehicle = vehicle
+        self._driver_ids = driver_ids
         key = f"{vehicle}_presence_hints"
         self._attr_unique_id = f"camera_intelligence_{key}"
         self._attr_name = f"{vehicle.replace('_', ' ').title()} Presence Hints"
@@ -175,7 +179,7 @@ class VehiclePresenceHintsSensor(SensorEntity):
         self._recompute()
 
     def _recompute(self) -> None:
-        probability, audit = compute_hint(self.hass, self._vehicle)
+        probability, audit = compute_hint(self.hass, self._vehicle, driver_ids=self._driver_ids)
         self._attr_native_value = int(probability * 100)
         self._attr_extra_state_attributes = audit
         self.async_write_ha_state()
@@ -244,7 +248,8 @@ class DriversHomeSensor(SensorEntity):
 
     _attr_should_poll = False
 
-    def __init__(self) -> None:
+    def __init__(self, driver_ids: list[str]) -> None:
+        self._driver_ids = driver_ids
         self._attr_unique_id = "camera_intelligence_drivers_home"
         self._attr_name = "Drivers Home"
         self._attr_icon = "mdi:account-group"
@@ -252,7 +257,7 @@ class DriversHomeSensor(SensorEntity):
         self._attr_extra_state_attributes = {}
 
     def _watched_entities(self) -> list[str]:
-        return [PERSONS[pid]["person"] for pid in DRIVER_IDS]
+        return [PERSONS[pid]["person"] for pid in self._driver_ids if pid in PERSONS]
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
@@ -275,13 +280,14 @@ class DriversHomeSensor(SensorEntity):
         self._recompute()
 
     def _recompute(self) -> None:
-        home_ids, away_ids, probs = drivers_home(self.hass)
+        home_ids, away_ids, probs = drivers_home(self.hass, driver_ids=self._driver_ids)
         self._attr_native_value = len(home_ids)
         self._attr_extra_state_attributes = {
             "home": [PERSONS[pid]["name"] for pid in home_ids],
             "away": [PERSONS[pid]["name"] for pid in away_ids],
             "probabilities": {PERSONS[pid]["name"]: p for pid, p in probs.items()},
-            "total_drivers": len(DRIVER_IDS),
+            "total_drivers": len(home_ids) + len(away_ids),
+            "drivers": [PERSONS[pid]["name"] for pid in self._driver_ids if pid in PERSONS],
             "advisory": True,
         }
         self.async_write_ha_state()

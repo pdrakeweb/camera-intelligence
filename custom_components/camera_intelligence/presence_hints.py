@@ -42,7 +42,9 @@ KEY_TRACKERS: dict[str, list[str]] = {
 }
 
 # Per-driver person/phone mapping. Verified live Oct 6 2026.
-# Drivers only: peter, kelly, abby, julia, sarah. peter_jr excluded (14).
+# Known persons with presence-hint sensors. Who counts as a DRIVER is
+# configurable in the integration options (default peter, kelly, abby,
+# sarah — Julia excluded Dec 14 2026, peter_jr non-driver).
 PERSONS: dict[str, dict[str, str]] = {
     "peter": {"name": "Peter", "person": "person.peter",
               "phone": "device_tracker.pixel_10_pro_2"},
@@ -55,7 +57,8 @@ PERSONS: dict[str, dict[str, str]] = {
     "sarah": {"name": "Sarah", "person": "person.sarah",
               "phone": "device_tracker.sarah_s_pixel_9"},
 }
-DRIVER_IDS = ["peter", "kelly", "abby", "julia", "sarah"]
+PERSON_IDS = ["peter", "kelly", "abby", "julia", "sarah"]
+DEFAULT_DRIVER_IDS = ["peter", "kelly", "abby", "sarah"]
 
 # Driver -> vehicle mapping (Pete, Oct 6 2026). Primary driver first.
 DRIVER_VEHICLES: dict[str, list[tuple[str, str]]] = {
@@ -64,7 +67,7 @@ DRIVER_VEHICLES: dict[str, list[tuple[str, str]]] = {
     "entourage": [("abby", "primary")],
     "qx80": [("sarah", "primary")],
     "sorento": [("kelly", "primary"), ("sarah", "secondary")],
-    "commander": [("julia", "primary")],
+    "commander": [("abby", "primary")],  # Abby primary since Nov 11 2026
 }
 
 STATE_HOME = "home"
@@ -265,7 +268,9 @@ def compute_person_hint(
 
 
 def drivers_home(
-    hass, now: datetime | None = None
+    hass,
+    now: datetime | None = None,
+    driver_ids: list[str] | None = None,
 ) -> tuple[list[str], list[str], dict[str, float]]:
     """Split drivers into home/away by person-hint >= 0.5.
 
@@ -274,8 +279,12 @@ def drivers_home(
     """
     if now is None:
         now = dt_util.now() if dt_util is not None else datetime.now().astimezone()
+    if driver_ids is None:
+        driver_ids = DEFAULT_DRIVER_IDS
     home, away, probs = [], [], {}
-    for person_id in DRIVER_IDS:
+    for person_id in driver_ids:
+        if person_id not in PERSONS:
+            continue
         p, _ = compute_person_hint(hass, person_id, now)
         probs[person_id] = round(p, 4)
         (home if p >= 0.5 else away).append(person_id)
@@ -283,7 +292,7 @@ def drivers_home(
 
 
 def _driver_evidence(
-    hass, vehicle: str, now: datetime
+    hass, vehicle: str, now: datetime, driver_ids: list[str] | None = None
 ) -> tuple[float, dict]:
     """Driver-aware evidence for a vehicle hint.
 
@@ -305,8 +314,10 @@ def _driver_evidence(
                         "person_hint": round(p, 4),
                         "weight": w, "contribution": round(contrib, 3)})
 
-    home_ids, away_ids, _ = drivers_home(hass, now)
-    count_term = (len(home_ids) - len(DRIVER_IDS)) * W_DRIVERS_HOME_COUNT
+    if driver_ids is None:
+        driver_ids = DEFAULT_DRIVER_IDS
+    home_ids, away_ids, _ = drivers_home(hass, now, driver_ids)
+    count_term = (len(home_ids) - len(driver_ids)) * W_DRIVERS_HOME_COUNT
     total += count_term
 
     return total, {
@@ -320,7 +331,12 @@ def _driver_evidence(
     }
 
 
-def compute_hint(hass, vehicle: str, now: datetime | None = None) -> tuple[float, dict]:
+def compute_hint(
+    hass,
+    vehicle: str,
+    now: datetime | None = None,
+    driver_ids: list[str] | None = None,
+) -> tuple[float, dict]:
     """Bayesian log-odds fusion of non-camera presence evidence.
 
     Returns (probability_0_1, audit_dict). Never raises on missing data:
@@ -340,7 +356,7 @@ def compute_hint(hass, vehicle: str, now: datetime | None = None) -> tuple[float
     # Driver-aware evidence replaces the old generic family nudge: the
     # per-driver person hints already fuse each driver's person entity and
     # phone, so re-adding the raw family trackers here would double-count.
-    drv_w, drv_detail = _driver_evidence(hass, vehicle, now)
+    drv_w, drv_detail = _driver_evidence(hass, vehicle, now, driver_ids)
     total += drv_w
     evidence.append({"source": "drivers", **drv_detail})
 

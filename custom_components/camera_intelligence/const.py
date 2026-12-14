@@ -5,6 +5,11 @@ DOMAIN = "camera_intelligence"
 PLATFORMS = ["sensor", "binary_sensor"]
 
 CONF_VEHICLES = "vehicles"
+CONF_DRIVERS = "drivers"
+# Default daily drivers (Pete, Dec 14 2026). Julia is not a driver for the
+# foreseeable future; Peter Jr is a non-driver. Editable in the integration
+# options flow — changing drivers is a settings change, not a code change.
+DEFAULT_DRIVERS = ["peter", "kelly", "abby", "sarah"]
 DEFAULT_VEHICLES = ["sportage", "sorento", "entourage", "sky", "qx80", "commander"]
 
 API_UPDATE_PATH = "/api/camera_intelligence/update"

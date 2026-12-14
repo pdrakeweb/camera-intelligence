@@ -10,7 +10,14 @@ from homeassistant.config_entries import ConfigEntry, SOURCE_IMPORT
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 
-from .const import CONF_VEHICLES, DEFAULT_VEHICLES, DOMAIN, PLATFORMS
+from .const import (
+    CONF_DRIVERS,
+    CONF_VEHICLES,
+    DEFAULT_DRIVERS,
+    DEFAULT_VEHICLES,
+    DOMAIN,
+    PLATFORMS,
+)
 from .http import CameraIntelligenceStateView, CameraIntelligenceUpdateView
 
 _LOGGER = logging.getLogger(__name__)
@@ -50,6 +57,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Camera Intelligence from a config entry."""
     store = hass.data.setdefault(DOMAIN, {})
     store[CONF_VEHICLES] = entry.data.get(CONF_VEHICLES, DEFAULT_VEHICLES)
+    # Driver list is options-editable; options win over entry data/default.
+    store[CONF_DRIVERS] = entry.options.get(
+        CONF_DRIVERS, entry.data.get(CONF_DRIVERS, DEFAULT_DRIVERS)
+    )
+    entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     store.setdefault("state", None)  # latest agent payload
 
     if not store.get("_views_registered"):
@@ -62,6 +74,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     vehicles = store[CONF_VEHICLES]
     _LOGGER.info("Camera Intelligence set up for vehicles: %s", ", ".join(vehicles))
     return True
+
+
+async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Reload the entry so option changes (driver list) take effect."""
+    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
